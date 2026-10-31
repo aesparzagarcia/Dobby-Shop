@@ -14,6 +14,7 @@ data class ShopProductDto(
     @SerializedName("description") val description: String?,
     @SerializedName("price") val price: Double,
     @SerializedName("variants") val variants: List<ShopProductVariantDto>? = emptyList(),
+    @SerializedName("optionGroups") val optionGroups: List<ShopProductOptionGroupDto>? = emptyList(),
     @SerializedName("imageUrls") val imageUrls: List<String> = emptyList(),
     @SerializedName("hasPromotion") val hasPromotion: Boolean = false,
     @SerializedName("discount") val discount: Int = 0,
@@ -56,6 +57,34 @@ data class ShopNameRef(
     @SerializedName("name") val name: String?
 )
 
+data class ShopProductOptionDto(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("name") val name: String = "",
+    @SerializedName("imageUrl") val imageUrl: String? = null,
+)
+
+data class ShopProductOptionGroupDto(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("name") val name: String = "",
+    @SerializedName("minSelect") val minSelect: Int = 1,
+    @SerializedName("maxSelect") val maxSelect: Int = 1,
+    @SerializedName("imageUrl") val imageUrl: String? = null,
+    @SerializedName("options") val options: List<ShopProductOptionDto> = emptyList(),
+)
+
+data class ProductOptionInput(
+    @SerializedName("name") val name: String,
+    @SerializedName("imageUrl") val imageUrl: String? = null,
+)
+
+data class ProductOptionGroupInput(
+    @SerializedName("name") val name: String,
+    @SerializedName("minSelect") val minSelect: Int,
+    @SerializedName("maxSelect") val maxSelect: Int,
+    @SerializedName("imageUrl") val imageUrl: String? = null,
+    @SerializedName("options") val options: List<ProductOptionInput>,
+)
+
 data class ProductVariantInput(
     @SerializedName("name") val name: String,
     @SerializedName("price") val price: Double,
@@ -66,6 +95,7 @@ data class CreateShopProductRequest(
     @SerializedName("description") val description: String?,
     @SerializedName("price") val price: Double,
     @SerializedName("variants") val variants: List<ProductVariantInput> = emptyList(),
+    @SerializedName("optionGroups") val optionGroups: List<ProductOptionGroupInput> = emptyList(),
     @SerializedName("imageUrls") val imageUrls: List<String>,
     @SerializedName("hasPromotion") val hasPromotion: Boolean,
     @SerializedName("discount") val discount: Int,

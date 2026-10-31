@@ -891,6 +891,13 @@ private fun ProductLineCard(item: ShopOrderItemDto) {
                         color = DobbyShopColors.TextSecondary,
                     )
                 }
+                item.choicesLabel?.takeIf { it.isNotBlank() }?.let { choices ->
+                    Text(
+                        text = choices,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DobbyShopColors.TextSecondary,
+                    )
+                }
                 Text(
                     text = buildString {
                         append("Cantidad: ${item.quantity}")

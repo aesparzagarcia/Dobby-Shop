@@ -46,8 +46,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -58,7 +56,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +81,8 @@ import com.ares.ewe_shop.data.remote.model.ShopProductDto
 import com.ares.ewe_shop.domain.model.ShopProductCategory
 import com.ares.ewe_shop.presentation.viewmodel.product.CreateProductViewModel
 import com.ares.ewe_shop.presentation.viewmodel.product.ProductVariantRow
+import com.ares.ewe_shop.presentation.viewmodel.product.ComboGroupRow
+import com.ares.ewe_shop.presentation.viewmodel.product.SALE_TYPE_COMBO
 import com.ares.ewe_shop.presentation.viewmodel.product.SALE_TYPE_UNIQUE
 import com.ares.ewe_shop.presentation.viewmodel.product.SALE_TYPE_VARIANTS
 
@@ -122,10 +124,21 @@ fun CreateProductScreen(
         onBack?.invoke()
     }
 
+    var pendingComboImage by remember { mutableStateOf<Pair<Int, Int?>?>(null) }
     val pickImage = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         uri?.let { viewModel.addImageFromUri(it) }
+    }
+    val pickComboImage = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        val target = pendingComboImage
+        pendingComboImage = null
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
+        val optionIndex = target.second
+        if (optionIndex == null) viewModel.addComboGroupImage(target.first, uri)
+        else viewModel.addComboOptionImage(target.first, optionIndex, uri)
     }
 
     LaunchedEffect(uiState.errorMessage) {
@@ -196,12 +209,25 @@ fun CreateProductScreen(
                         saleType = uiState.saleType,
                         priceText = uiState.priceText,
                         variantRows = uiState.variantRows,
+                        comboGroups = uiState.comboGroups,
                         onSaleTypeChange = viewModel::onSaleTypeChange,
                         onPriceChange = viewModel::onPriceChange,
                         onVariantNameChange = viewModel::onVariantNameChange,
                         onVariantPriceChange = viewModel::onVariantPriceChange,
                         onAddVariant = viewModel::addVariantRow,
                         onRemoveVariant = viewModel::removeVariantRow,
+                        onComboGroupNameChange = viewModel::onComboGroupNameChange,
+                        onComboMinChange = viewModel::onComboMinChange,
+                        onComboMaxChange = viewModel::onComboMaxChange,
+                        onComboOptionNameChange = viewModel::onComboOptionNameChange,
+                        onAddComboOption = viewModel::addComboOption,
+                        onRemoveComboOption = viewModel::removeComboOption,
+                        onAddComboGroup = viewModel::addComboGroup,
+                        onRemoveComboGroup = viewModel::removeComboGroup,
+                        onPickComboImage = { groupIndex, optionIndex ->
+                            pendingComboImage = groupIndex to optionIndex
+                            pickComboImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
                     )
                 } else {
                     CreateFormField(
@@ -381,69 +407,102 @@ private fun CreateProductSubmitBar(
 }
 
 @Composable
+private fun SaleTypeChoice(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .border(
+                    width = 1.5.dp,
+                    color = if (selected) DobbyShopColors.Purple else DobbyShopColors.TextSecondary,
+                    shape = CircleShape,
+                )
+                .background(
+                    color = if (selected) DobbyShopColors.Purple else Color.Transparent,
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .background(Color.White, CircleShape),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = DobbyShopColors.TextPrimary,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
 private fun CreatePriceAndPresentationsSection(
     saleType: String,
     priceText: String,
     variantRows: List<ProductVariantRow>,
+    comboGroups: List<ComboGroupRow>,
     onSaleTypeChange: (String) -> Unit,
     onPriceChange: (String) -> Unit,
     onVariantNameChange: (Int, String) -> Unit,
     onVariantPriceChange: (Int, String) -> Unit,
     onAddVariant: () -> Unit,
     onRemoveVariant: (Int) -> Unit,
+    onComboGroupNameChange: (Int, String) -> Unit,
+    onComboMinChange: (Int, Int) -> Unit,
+    onComboMaxChange: (Int, Int) -> Unit,
+    onComboOptionNameChange: (Int, Int, String) -> Unit,
+    onAddComboOption: (Int) -> Unit,
+    onRemoveComboOption: (Int, Int) -> Unit,
+    onAddComboGroup: () -> Unit,
+    onRemoveComboGroup: (Int) -> Unit,
+    onPickComboImage: (Int, Int?) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         CreateFieldLabel(label = "Precio y presentaciones", required = true)
         Text(
-            text = "Elige si el producto tiene un solo precio o varias presentaciones.",
+            text = "Precio único, varias presentaciones, o un combo con grupos para elegir.",
             style = MaterialTheme.typography.bodySmall,
             color = DobbyShopColors.TextSecondary,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable { onSaleTypeChange(SALE_TYPE_UNIQUE) }
-                    .padding(end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = saleType == SALE_TYPE_UNIQUE,
-                    onClick = { onSaleTypeChange(SALE_TYPE_UNIQUE) },
-                    colors = RadioButtonDefaults.colors(selectedColor = DobbyShopColors.Purple),
-                )
-                Text(
-                    text = "Precio único",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = DobbyShopColors.TextPrimary,
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable { onSaleTypeChange(SALE_TYPE_VARIANTS) }
-                    .padding(end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = saleType == SALE_TYPE_VARIANTS,
-                    onClick = { onSaleTypeChange(SALE_TYPE_VARIANTS) },
-                    colors = RadioButtonDefaults.colors(selectedColor = DobbyShopColors.Purple),
-                )
-                Text(
-                    text = "Variantes",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = DobbyShopColors.TextPrimary,
-                )
-            }
+            SaleTypeChoice(
+                label = "Precio único",
+                selected = saleType == SALE_TYPE_UNIQUE,
+                onClick = { onSaleTypeChange(SALE_TYPE_UNIQUE) },
+            )
+            SaleTypeChoice(
+                label = "Variantes",
+                selected = saleType == SALE_TYPE_VARIANTS,
+                onClick = { onSaleTypeChange(SALE_TYPE_VARIANTS) },
+            )
+            SaleTypeChoice(
+                label = "Combo",
+                selected = saleType == SALE_TYPE_COMBO,
+                onClick = { onSaleTypeChange(SALE_TYPE_COMBO) },
+            )
         }
-        if (saleType == SALE_TYPE_UNIQUE) {
+        if (saleType == SALE_TYPE_UNIQUE || saleType == SALE_TYPE_COMBO) {
             CreateFormField(
                 label = "Precio",
                 required = true,
@@ -506,6 +565,185 @@ private fun CreatePriceAndPresentationsSection(
                         .padding(vertical = 4.dp, horizontal = 2.dp),
                 )
             }
+        }
+        if (saleType == SALE_TYPE_COMBO) {
+            ComboGroupsEditor(
+                groups = comboGroups,
+                onGroupNameChange = onComboGroupNameChange,
+                onMinChange = onComboMinChange,
+                onMaxChange = onComboMaxChange,
+                onOptionNameChange = onComboOptionNameChange,
+                onAddOption = onAddComboOption,
+                onRemoveOption = onRemoveComboOption,
+                onAddGroup = onAddComboGroup,
+                onRemoveGroup = onRemoveComboGroup,
+                onPickImage = onPickComboImage,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComboPhotoButton(imageUrl: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .padding(end = 8.dp)
+            .size(44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, DobbyShopColors.TextSecondary.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (imageUrl.isBlank()) {
+            Icon(
+                imageVector = Icons.Default.PhotoCamera,
+                contentDescription = "Agregar foto",
+                tint = DobbyShopColors.Purple,
+                modifier = Modifier.size(18.dp),
+            )
+        } else {
+            AsyncImage(
+                model = absoluteUploadUrl(imageUrl),
+                contentDescription = "Foto",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComboGroupsEditor(
+    groups: List<ComboGroupRow>,
+    onGroupNameChange: (Int, String) -> Unit,
+    onMinChange: (Int, Int) -> Unit,
+    onMaxChange: (Int, Int) -> Unit,
+    onOptionNameChange: (Int, Int, String) -> Unit,
+    onAddOption: (Int) -> Unit,
+    onRemoveOption: (Int, Int) -> Unit,
+    onAddGroup: () -> Unit,
+    onRemoveGroup: (Int) -> Unit,
+    onPickImage: (Int, Int?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = "El cliente elige dentro de cada grupo. El precio del combo no cambia.",
+            style = MaterialTheme.typography.bodySmall,
+            color = DobbyShopColors.TextSecondary,
+        )
+        groups.forEachIndexed { groupIndex, group ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(DobbyShopColors.PurpleLight)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ComboPhotoButton(
+                        imageUrl = group.imageUrl,
+                        onClick = { onPickImage(groupIndex, null) },
+                    )
+                    CompactTextField(
+                        value = group.name,
+                        onValueChange = { onGroupNameChange(groupIndex, it) },
+                        placeholder = "Ej. Guiso",
+                        modifier = Modifier.weight(1f),
+                        keyboardType = KeyboardType.Text,
+                    )
+                    IconButton(
+                        onClick = { onRemoveGroup(groupIndex) },
+                        enabled = groups.size > 1,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Quitar grupo",
+                            tint = if (groups.size > 1) Color(0xFFDC2626) else DobbyShopColors.TextSecondary,
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    ComboCountStepper(
+                        label = "Mínimo",
+                        value = group.minSelect,
+                        onMinus = { onMinChange(groupIndex, -1) },
+                        onPlus = { onMinChange(groupIndex, 1) },
+                    )
+                    ComboCountStepper(
+                        label = "Máximo",
+                        value = group.maxSelect,
+                        onMinus = { onMaxChange(groupIndex, -1) },
+                        onPlus = { onMaxChange(groupIndex, 1) },
+                    )
+                }
+                group.options.forEachIndexed { optionIndex, option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ComboPhotoButton(
+                            imageUrl = option.imageUrl,
+                            onClick = { onPickImage(groupIndex, optionIndex) },
+                        )
+                        CompactTextField(
+                            value = option.name,
+                            onValueChange = { onOptionNameChange(groupIndex, optionIndex, it) },
+                            placeholder = "Ej. Pollo a la naranja",
+                            modifier = Modifier.weight(1f),
+                            keyboardType = KeyboardType.Text,
+                        )
+                        IconButton(
+                            onClick = { onRemoveOption(groupIndex, optionIndex) },
+                            enabled = group.options.size > 2,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Quitar opción",
+                                tint = DobbyShopColors.TextSecondary,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "+ Agregar opción",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DobbyShopColors.Purple,
+                    modifier = Modifier.clickable { onAddOption(groupIndex) },
+                )
+            }
+        }
+        Text(
+            text = "+ Agregar grupo",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = DobbyShopColors.Purple,
+            modifier = Modifier.clickable(onClick = onAddGroup),
+        )
+    }
+}
+
+@Composable
+private fun ComboCountStepper(
+    label: String,
+    value: Int,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = DobbyShopColors.TextSecondary,
+        )
+        IconButton(onClick = onMinus, modifier = Modifier.size(32.dp)) {
+            Text("−", fontWeight = FontWeight.Bold, color = DobbyShopColors.TextPrimary)
+        }
+        Text(
+            text = value.toString(),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        IconButton(onClick = onPlus, modifier = Modifier.size(32.dp)) {
+            Text("+", fontWeight = FontWeight.Bold, color = DobbyShopColors.Purple)
         }
     }
 }
