@@ -90,6 +90,7 @@ fun ShopProductsScreen(
     onProductClick: (ShopProductDto) -> Unit = {},
     postCreateMessage: String? = null,
     onPostCreateMessageConsumed: () -> Unit = {},
+    productsRefreshToken: Int = 0,
     viewModel: ShopProductsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -97,6 +98,10 @@ fun ShopProductsScreen(
 
     LaunchedEffect(Unit) {
         viewModel.loadProducts()
+    }
+
+    LaunchedEffect(productsRefreshToken) {
+        if (productsRefreshToken > 0) viewModel.loadProducts()
     }
 
     LaunchedEffect(postCreateMessage) {

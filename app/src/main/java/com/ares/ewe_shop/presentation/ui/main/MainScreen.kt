@@ -79,6 +79,7 @@ fun MainScreen(
     ordersRefreshGeneration: StateFlow<Int>? = null,
     pendingOrderId: String? = null,
     onPendingOrderNavigated: () -> Unit = {},
+    productsRefreshToken: Int = 0,
     mainViewModel: MainViewModel = hiltViewModel(mainViewModelStoreOwner),
 ) {
     val ordersRefreshFlow = ordersRefreshGeneration ?: remember { MutableStateFlow(0) }
@@ -108,6 +109,14 @@ fun MainScreen(
     LaunchedEffect(pendingOrderId) {
         if (!pendingOrderId.isNullOrBlank()) {
             selectedTab = 0
+        }
+    }
+
+    LaunchedEffect(productsRefreshToken) {
+        if (productsRefreshToken > 0) {
+            showCreateProduct = false
+            productBeingEdited = null
+            selectedTab = 1
         }
     }
 
@@ -156,6 +165,7 @@ fun MainScreen(
                         },
                         postCreateMessage = productCreatedMessage,
                         onPostCreateMessageConsumed = { productCreatedMessage = null },
+                        productsRefreshToken = productsRefreshToken,
                         viewModel = hiltViewModel(mainViewModelStoreOwner),
                     )
                     2 -> ProfileScreen(

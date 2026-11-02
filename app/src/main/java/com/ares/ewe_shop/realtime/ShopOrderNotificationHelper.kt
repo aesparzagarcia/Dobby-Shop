@@ -14,11 +14,14 @@ import com.ares.ewe_shop.presentation.ui.MainActivity
 
 object ShopOrderNotificationHelper {
     const val EXTRA_ORDER_ID = "order_id"
+    const val EXTRA_OPEN_PRODUCTS = "open_products"
 
     private const val CHANNEL_ID = "dobbyshop_orders"
     private const val CHANNEL_NAME = "Pedidos"
     private const val ORDER_NOTIFICATION_ID = 1001
+    private const val PRODUCT_NOTIFICATION_ID = 1002
     private const val ORDER_TAG_PREFIX = "order-"
+    private const val PRODUCT_TAG_PREFIX = "product-"
 
     /** Matches backend `notificationGroupKey(orderId)`. */
     fun orderNotificationTag(orderId: String): String =
@@ -61,6 +64,45 @@ object ShopOrderNotificationHelper {
         }
     }
 
+    fun showProduct(context: Context, title: String, body: String, productId: String?) {
+        val notificationManager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        ensureChannel(notificationManager)
+
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_PRODUCTS, true)
+            productId?.trim()?.takeIf { it.isNotEmpty() }?.let { putExtra("product_id", it) }
+        }
+        val requestCode = productId?.hashCode() ?: PRODUCT_NOTIFICATION_ID
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            requestCode,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_notification)
+            .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
+            .setColor(ContextCompat.getColor(context, R.color.dobby_notification_accent))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .build()
+
+        val trimmed = productId?.trim().orEmpty()
+        if (trimmed.isNotEmpty()) {
+            notificationManager.notify("$PRODUCT_TAG_PREFIX$trimmed".take(64), PRODUCT_NOTIFICATION_ID, notification)
+        } else {
+            notificationManager.notify(PRODUCT_NOTIFICATION_ID, notification)
+        }
+    }
+
     fun titleAndBodyForShopPush(
         type: String?,
         status: String? = null,
@@ -99,7 +141,15 @@ object ShopOrderNotificationHelper {
                 }
                 else -> "Actualización de pedido" to "Estado: ${status ?: "—"}"
             }
-            else -> "Actualización" to "Hay novedades en tus pedidos."
+            "shop_product_moderation" -> {
+                val published = status.equals("ACCEPTED", ignoreCase = true)
+                if (published) {
+                    "Producto publicado" to "Tu producto ya está visible en Dobbi."
+                } else {
+                    "Producto rechazado" to "Tu producto no fue aprobado."
+                }
+            }
+            else -> "Actualización" to "Hay novedades en tu tienda."
         }
     }
 

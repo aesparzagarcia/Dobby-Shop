@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 fun DobbyShopNavigation(
     pendingOrderId: String? = null,
     onPendingOrderNavigated: () -> Unit = {},
+    productsRefreshToken: Int = 0,
 ) {
     val navController = rememberNavController()
     TrackNavDestination(navController)
@@ -113,6 +114,7 @@ fun DobbyShopNavigation(
                 ordersRefreshGeneration = ordersRefreshGeneration,
                 pendingOrderId = pendingOrderId,
                 onPendingOrderNavigated = onPendingOrderNavigated,
+                productsRefreshToken = productsRefreshToken,
             )
         }
         composable(DobbyShopScreens.SearchingDriver) {

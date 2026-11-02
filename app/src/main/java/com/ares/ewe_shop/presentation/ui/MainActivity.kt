@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
     private var wasStopped = false
 
     private var pendingOrderId by mutableStateOf<String?>(null)
+    private var productsRefreshToken by mutableIntStateOf(0)
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -61,7 +63,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_DobbyShop)
         super.onCreate(savedInstanceState)
-        consumeOrderIdFromIntent(intent)
+        consumeNotificationIntent(intent)
         enableEdgeToEdge()
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
                 DobbyShopApp(
                     pendingOrderId = pendingOrderId,
                     onPendingOrderNavigated = { pendingOrderId = null },
+                    productsRefreshToken = productsRefreshToken,
                 )
             }
         }
@@ -86,7 +89,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        consumeOrderIdFromIntent(intent)
+        consumeNotificationIntent(intent)
     }
 
     override fun onStop() {
@@ -102,6 +105,21 @@ class MainActivity : ComponentActivity() {
             shopRealtimeCoordinator.resumeAfterBackground()
             orderRealtimeBus.notifyOrdersChanged()
         }
+    }
+
+    private fun consumeNotificationIntent(intent: Intent?) {
+        consumeOrderIdFromIntent(intent)
+        consumeOpenProductsFromIntent(intent)
+    }
+
+    private fun consumeOpenProductsFromIntent(intent: Intent?) {
+        if (intent == null) return
+        val openProducts = intent.getBooleanExtra(ShopOrderNotificationHelper.EXTRA_OPEN_PRODUCTS, false)
+            || intent.getStringExtra("open_screen") == "products"
+        if (!openProducts) return
+        productsRefreshToken += 1
+        intent.removeExtra(ShopOrderNotificationHelper.EXTRA_OPEN_PRODUCTS)
+        intent.removeExtra("open_screen")
     }
 
     private fun consumeOrderIdFromIntent(intent: Intent?) {
@@ -146,6 +164,7 @@ class MainActivity : ComponentActivity() {
 fun DobbyShopApp(
     pendingOrderId: String? = null,
     onPendingOrderNavigated: () -> Unit = {},
+    productsRefreshToken: Int = 0,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -154,6 +173,7 @@ fun DobbyShopApp(
         DobbyShopNavigation(
             pendingOrderId = pendingOrderId,
             onPendingOrderNavigated = onPendingOrderNavigated,
+            productsRefreshToken = productsRefreshToken,
         )
     }
 }

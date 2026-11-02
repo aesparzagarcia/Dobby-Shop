@@ -41,8 +41,8 @@ android {
         applicationId = "com.ares.ewe_shop"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.9"
+        versionCode = 11
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -61,7 +61,7 @@ android {
             resValue("string", "app_name", "DobbiShop Dev")
             buildConfigField("String", "ENVIRONMENT", "\"dev\"")
             val devHost = (project.findProperty("DEV_API_HOST") as String?)?.trim()?.takeIf { it.isNotBlank() }
-                ?: "http://192.151.203.156:3001"
+                ?: "http://192.168.100.59:3001"
             val devPort = (project.findProperty("DEV_API_PORT") as String?)?.trim()?.takeIf { it.isNotBlank() }
             val devBase = if (devPort != null && !devHost.contains(":")) {
                 "$devHost:$devPort"
@@ -177,6 +177,8 @@ dependencies {
     implementation(libs.play.services.maps)
     implementation(libs.play.services.location)
     implementation(libs.maps.compose)
+    implementation(libs.play.app.update)
+    implementation(libs.play.app.update.ktx)
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)

@@ -29,6 +29,17 @@ class DobbyShopFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val type = message.data["type"] ?: return
         when (type) {
+            "shop_product_moderation" -> {
+                val fallback = ShopOrderNotificationHelper.titleAndBodyForShopPush(
+                    type = type,
+                    status = message.data["status"],
+                    titleFromData = message.data["title"],
+                    bodyFromData = message.data["body"],
+                )
+                val title = message.notification?.title ?: fallback.first
+                val body = message.notification?.body ?: fallback.second
+                ShopOrderNotificationHelper.showProduct(this, title, body, message.data["product_id"])
+            }
             "shop_new_order",
             "shop_courier_assigned",
             "order_status" -> {
