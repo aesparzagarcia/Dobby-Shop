@@ -50,6 +50,7 @@ data class ProductVariantRow(
 data class ComboOptionRow(
     val name: String = "",
     val imageUrl: String = "",
+    val priceText: String = "0",
 )
 
 data class ComboGroupRow(
@@ -76,6 +77,7 @@ data class CreateProductUiState(
     val saleType: String = SALE_TYPE_UNIQUE,
     val variantRows: List<ProductVariantRow> = listOf(ProductVariantRow()),
     val comboGroups: List<ComboGroupRow> = emptyList(),
+    val withOptions: Boolean = false,
     val hasPromotion: Boolean = false,
     val discountText: String = "0",
     val isActive: Boolean = false,
@@ -121,7 +123,8 @@ data class CreateProductUiState(
                 val price = priceText.replace(",", ".").trim().toDoubleOrNull()
                 price != null && price >= 0.0
             }
-            val comboOk = saleType != SALE_TYPE_COMBO || comboGroupsAreValid(comboGroups)
+            val showsGroups = saleType == SALE_TYPE_COMBO || (saleType == SALE_TYPE_VARIANTS && withOptions)
+            val comboOk = !showsGroups || comboGroupsAreValid(comboGroups)
             val categoryOk = ShopProductCategory.isValidForShopType(category, shopType)
             val imageOk = imageUrls.any { it.isNotBlank() }
             return nameOk && descriptionOk && priceOk && comboOk && categoryOk && imageOk
@@ -209,13 +212,21 @@ class CreateProductViewModel @Inject constructor(
                 minSelect = group.minSelect,
                 maxSelect = group.maxSelect,
                 imageUrl = group.imageUrl.orEmpty(),
-                options = group.options.map { ComboOptionRow(it.name, it.imageUrl.orEmpty()) }.ifEmpty {
+                options = group.options.map {
+                    ComboOptionRow(it.name, it.imageUrl.orEmpty(), formatPriceForField(it.price))
+                }.ifEmpty {
                     listOf(ComboOptionRow(), ComboOptionRow())
                 },
             )
         }
-        val uniqueOnly = loadedGroups.isEmpty() &&
-            (variants.isEmpty() || (variants.size == 1 && isUnicaName(variants.first().name)))
+        val multiple = variants.size > 1
+        val unica = variants.isEmpty() || (variants.size == 1 && isUnicaName(variants.first().name))
+        val saleType = when {
+            multiple -> SALE_TYPE_VARIANTS
+            loadedGroups.isNotEmpty() -> SALE_TYPE_COMBO
+            unica -> SALE_TYPE_UNIQUE
+            else -> SALE_TYPE_VARIANTS
+        }
         _uiState.value = CreateProductUiState(
             shopDisplayName = shopName,
             shopType = shopType,
@@ -223,18 +234,15 @@ class CreateProductViewModel @Inject constructor(
             name = product.name,
             description = product.description ?: "",
             priceText = formatPriceForField(
-                if (uniqueOnly) variants.firstOrNull()?.price ?: product.price else product.price
+                if (saleType == SALE_TYPE_VARIANTS) product.price else variants.firstOrNull()?.price ?: product.price
             ),
-            saleType = when {
-                loadedGroups.isNotEmpty() -> SALE_TYPE_COMBO
-                uniqueOnly -> SALE_TYPE_UNIQUE
-                else -> SALE_TYPE_VARIANTS
-            },
+            saleType = saleType,
+            withOptions = multiple && loadedGroups.isNotEmpty(),
             comboGroups = loadedGroups,
-            variantRows = if (uniqueOnly) {
-                listOf(ProductVariantRow())
-            } else {
+            variantRows = if (saleType == SALE_TYPE_VARIANTS) {
                 variants.map { ProductVariantRow(it.name, formatPriceForField(it.price)) }
+            } else {
+                listOf(ProductVariantRow())
             },
             hasPromotion = product.hasPromotion,
             discountText = product.discount.coerceIn(0, 100).toString(),
@@ -358,11 +366,29 @@ class CreateProductViewModel @Inject constructor(
             else group.copy(maxSelect = (group.maxSelect + delta).coerceIn(group.minSelect, 20))
         })
     }
+    fun onWithOptionsChange(enabled: Boolean) = updateDraft { state ->
+        state.copy(
+            withOptions = enabled,
+            comboGroups = if (enabled && state.comboGroups.isEmpty()) {
+                listOf(ComboGroupRow(name = "", options = listOf(ComboOptionRow(), ComboOptionRow())))
+            } else {
+                state.comboGroups
+            },
+        )
+    }
     fun onComboOptionNameChange(groupIndex: Int, optionIndex: Int, value: String) = updateDraft { state ->
         state.copy(comboGroups = state.comboGroups.mapIndexed { i, group ->
             if (i != groupIndex) group
             else group.copy(options = group.options.mapIndexed { j, option ->
                 if (j == optionIndex) option.copy(name = value) else option
+            })
+        })
+    }
+    fun onComboOptionPriceChange(groupIndex: Int, optionIndex: Int, value: String) = updateDraft { state ->
+        state.copy(comboGroups = state.comboGroups.mapIndexed { i, group ->
+            if (i != groupIndex) group
+            else group.copy(options = group.options.mapIndexed { j, option ->
+                if (j == optionIndex) option.copy(priceText = value) else option
             })
         })
     }
@@ -485,14 +511,12 @@ class CreateProductViewModel @Inject constructor(
         val variants: List<ProductVariantInput>
         val optionGroups: List<ProductOptionGroupInput>
         val price: Double
-        if (s.isRestaurant && s.saleType == SALE_TYPE_COMBO) {
+        val showsGroups = s.saleType == SALE_TYPE_COMBO || (s.saleType == SALE_TYPE_VARIANTS && s.withOptions)
+        if (s.isRestaurant && showsGroups) {
             if (!comboGroupsAreValid(s.comboGroups)) {
-                _uiState.update { it.copy(errorMessage = "Revisa los grupos del combo: nombre, cuántos se eligen y sus opciones.") }
+                _uiState.update { it.copy(errorMessage = "Revisa los grupos: nombre, cuántos se eligen, sus opciones y el extra.") }
                 return
             }
-            val uniquePrice = s.priceText.replace(",", ".").trim().toDoubleOrNull() ?: return
-            price = uniquePrice
-            variants = listOf(ProductVariantInput(DEFAULT_VARIANT_NAME, uniquePrice))
             optionGroups = s.comboGroups.map { group ->
                 ProductOptionGroupInput(
                     name = group.name.trim(),
@@ -501,10 +525,27 @@ class CreateProductViewModel @Inject constructor(
                     imageUrl = group.imageUrl.trim().ifBlank { null },
                     options = group.options.mapNotNull { option ->
                         option.name.trim().takeIf { it.isNotEmpty() }?.let {
-                            ProductOptionInput(it, option.imageUrl.trim().ifBlank { null })
+                            ProductOptionInput(
+                                name = it,
+                                price = parsedOptionPrice(option.priceText) ?: 0.0,
+                                imageUrl = option.imageUrl.trim().ifBlank { null },
+                            )
                         }
                     },
                 )
+            }
+            if (s.saleType == SALE_TYPE_VARIANTS) {
+                val parsed = s.parsedVariantRows
+                if (parsed.isEmpty()) {
+                    _uiState.update { it.copy(errorMessage = "Agrega al menos una presentación con nombre y precio.") }
+                    return
+                }
+                variants = parsed.map { ProductVariantInput(it.first, it.second) }
+                price = parsed.minOf { it.second }
+            } else {
+                val uniquePrice = s.priceText.replace(",", ".").trim().toDoubleOrNull() ?: return
+                price = uniquePrice
+                variants = listOf(ProductVariantInput(DEFAULT_VARIANT_NAME, uniquePrice))
             }
         } else if (s.isRestaurant) {
             optionGroups = emptyList()
@@ -580,6 +621,14 @@ class CreateProductViewModel @Inject constructor(
     }
 }
 
+private fun parsedOptionPrice(text: String): Double? {
+    val raw = text.replace(",", ".").trim()
+    if (raw.isEmpty()) return 0.0
+    val value = raw.toDoubleOrNull() ?: return null
+    if (value < 0.0 || value > 1_000_000.0) return null
+    return value
+}
+
 private fun comboGroupsAreValid(groups: List<ComboGroupRow>): Boolean {
     if (groups.isEmpty()) return false
     val names = mutableSetOf<String>()
@@ -587,9 +636,11 @@ private fun comboGroupsAreValid(groups: List<ComboGroupRow>): Boolean {
         val name = group.name.trim()
         if (name.isEmpty() || !names.add(name.lowercase(Locale.ROOT))) return false
         if (group.minSelect < 1 || group.maxSelect < group.minSelect) return false
-        val options = group.options.map { it.name.trim() }.filter { it.isNotEmpty() }
+        val named = group.options.filter { it.name.trim().isNotEmpty() }
+        val options = named.map { it.name.trim() }
         if (options.size < group.maxSelect) return false
         if (options.map { it.lowercase(Locale.ROOT) }.toSet().size != options.size) return false
+        if (named.any { parsedOptionPrice(it.priceText) == null }) return false
     }
     return true
 }

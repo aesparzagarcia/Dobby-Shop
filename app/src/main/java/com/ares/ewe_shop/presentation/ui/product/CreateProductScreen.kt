@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.outlined.AttachMoney
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -219,7 +220,10 @@ fun CreateProductScreen(
                         onComboGroupNameChange = viewModel::onComboGroupNameChange,
                         onComboMinChange = viewModel::onComboMinChange,
                         onComboMaxChange = viewModel::onComboMaxChange,
+                        withOptions = uiState.withOptions,
+                        onWithOptionsChange = viewModel::onWithOptionsChange,
                         onComboOptionNameChange = viewModel::onComboOptionNameChange,
+                        onComboOptionPriceChange = viewModel::onComboOptionPriceChange,
                         onAddComboOption = viewModel::addComboOption,
                         onRemoveComboOption = viewModel::removeComboOption,
                         onAddComboGroup = viewModel::addComboGroup,
@@ -458,6 +462,8 @@ private fun CreatePriceAndPresentationsSection(
     priceText: String,
     variantRows: List<ProductVariantRow>,
     comboGroups: List<ComboGroupRow>,
+    withOptions: Boolean,
+    onWithOptionsChange: (Boolean) -> Unit,
     onSaleTypeChange: (String) -> Unit,
     onPriceChange: (String) -> Unit,
     onVariantNameChange: (Int, String) -> Unit,
@@ -468,6 +474,7 @@ private fun CreatePriceAndPresentationsSection(
     onComboMinChange: (Int, Int) -> Unit,
     onComboMaxChange: (Int, Int) -> Unit,
     onComboOptionNameChange: (Int, Int, String) -> Unit,
+    onComboOptionPriceChange: (Int, Int, String) -> Unit,
     onAddComboOption: (Int) -> Unit,
     onRemoveComboOption: (Int, Int) -> Unit,
     onAddComboGroup: () -> Unit,
@@ -565,14 +572,30 @@ private fun CreatePriceAndPresentationsSection(
                         .padding(vertical = 4.dp, horizontal = 2.dp),
                 )
             }
+            if (saleType == SALE_TYPE_VARIANTS) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onWithOptionsChange(!withOptions) },
+                ) {
+                    Checkbox(checked = withOptions, onCheckedChange = onWithOptionsChange)
+                    Text(
+                        text = "También tiene opciones con extra",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DobbyShopColors.TextPrimary,
+                    )
+                }
+            }
         }
-        if (saleType == SALE_TYPE_COMBO) {
+        if (saleType == SALE_TYPE_COMBO || (saleType == SALE_TYPE_VARIANTS && withOptions)) {
             ComboGroupsEditor(
                 groups = comboGroups,
                 onGroupNameChange = onComboGroupNameChange,
                 onMinChange = onComboMinChange,
                 onMaxChange = onComboMaxChange,
                 onOptionNameChange = onComboOptionNameChange,
+                onOptionPriceChange = onComboOptionPriceChange,
                 onAddOption = onAddComboOption,
                 onRemoveOption = onRemoveComboOption,
                 onAddGroup = onAddComboGroup,
@@ -619,6 +642,7 @@ private fun ComboGroupsEditor(
     onMinChange: (Int, Int) -> Unit,
     onMaxChange: (Int, Int) -> Unit,
     onOptionNameChange: (Int, Int, String) -> Unit,
+    onOptionPriceChange: (Int, Int, String) -> Unit,
     onAddOption: (Int) -> Unit,
     onRemoveOption: (Int, Int) -> Unit,
     onAddGroup: () -> Unit,
@@ -627,7 +651,7 @@ private fun ComboGroupsEditor(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            text = "El cliente elige dentro de cada grupo. El precio del combo no cambia.",
+            text = "El cliente elige dentro de cada grupo. El extra de cada opción se suma al precio. 0 quiere decir que va incluida.",
             style = MaterialTheme.typography.bodySmall,
             color = DobbyShopColors.TextSecondary,
         )
@@ -686,9 +710,16 @@ private fun ComboGroupsEditor(
                         CompactTextField(
                             value = option.name,
                             onValueChange = { onOptionNameChange(groupIndex, optionIndex, it) },
-                            placeholder = "Ej. Pollo a la naranja",
+                            placeholder = "Ej. Vegetariana",
                             modifier = Modifier.weight(1f),
                             keyboardType = KeyboardType.Text,
+                        )
+                        CompactTextField(
+                            value = option.priceText,
+                            onValueChange = { onOptionPriceChange(groupIndex, optionIndex, it) },
+                            placeholder = "Extra",
+                            modifier = Modifier.width(84.dp),
+                            keyboardType = KeyboardType.Decimal,
                         )
                         IconButton(
                             onClick = { onRemoveOption(groupIndex, optionIndex) },

@@ -60,6 +60,7 @@ data class ShopNameRef(
 data class ShopProductOptionDto(
     @SerializedName("id") val id: String? = null,
     @SerializedName("name") val name: String = "",
+    @SerializedName("price") val price: Double = 0.0,
     @SerializedName("imageUrl") val imageUrl: String? = null,
 )
 
@@ -74,6 +75,7 @@ data class ShopProductOptionGroupDto(
 
 data class ProductOptionInput(
     @SerializedName("name") val name: String,
+    @SerializedName("price") val price: Double = 0.0,
     @SerializedName("imageUrl") val imageUrl: String? = null,
 )
 
