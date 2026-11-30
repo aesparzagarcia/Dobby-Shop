@@ -195,10 +195,10 @@ fun CreateProductScreen(
                     required = true,
                     value = uiState.name,
                     onValueChange = viewModel::onNameChange,
-                    placeholder = if (uiState.isCarWash) {
-                        "Ej. Lavado y encerado"
-                    } else {
-                        "Ej. Hamburguesa clásica"
+                    placeholder = when {
+                        uiState.isCarWash -> "Ej. Lavado y encerado"
+                        uiState.isRestaurant -> "Ej. Hamburguesa clásica"
+                        else -> "Ej. agua mineral"
                     },
                     leadingIcon = Icons.Default.LocalOffer,
                     singleLine = true,

@@ -355,15 +355,15 @@ class CreateProductViewModel @Inject constructor(
         state.copy(comboGroups = state.comboGroups.mapIndexed { i, group ->
             if (i != index) group
             else {
-                val min = (group.minSelect + delta).coerceIn(1, 20)
-                group.copy(minSelect = min, maxSelect = maxOf(group.maxSelect, min))
+                val min = (group.minSelect + delta).coerceIn(0, 20)
+                group.copy(minSelect = min, maxSelect = maxOf(group.maxSelect, min, 1))
             }
         })
     }
     fun onComboMaxChange(index: Int, delta: Int) = updateDraft { state ->
         state.copy(comboGroups = state.comboGroups.mapIndexed { i, group ->
             if (i != index) group
-            else group.copy(maxSelect = (group.maxSelect + delta).coerceIn(group.minSelect, 20))
+            else group.copy(maxSelect = (group.maxSelect + delta).coerceIn(maxOf(group.minSelect, 1), 20))
         })
     }
     fun onWithOptionsChange(enabled: Boolean) = updateDraft { state ->
@@ -635,7 +635,7 @@ private fun comboGroupsAreValid(groups: List<ComboGroupRow>): Boolean {
     for (group in groups) {
         val name = group.name.trim()
         if (name.isEmpty() || !names.add(name.lowercase(Locale.ROOT))) return false
-        if (group.minSelect < 1 || group.maxSelect < group.minSelect) return false
+        if (group.minSelect < 0 || group.maxSelect < 1 || group.maxSelect < group.minSelect) return false
         val named = group.options.filter { it.name.trim().isNotEmpty() }
         val options = named.map { it.name.trim() }
         if (options.size < group.maxSelect) return false
