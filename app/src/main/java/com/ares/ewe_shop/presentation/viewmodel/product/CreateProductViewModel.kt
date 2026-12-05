@@ -93,6 +93,12 @@ data class CreateProductUiState(
     val isRestaurant: Boolean
         get() = shopType.equals("RESTAURANT", ignoreCase = true)
 
+    val isShop: Boolean
+        get() = shopType.equals("SHOP", ignoreCase = true)
+
+    val allowsVariants: Boolean
+        get() = isRestaurant || isShop
+
     val isCarWash: Boolean
         get() = shopType.equals("CAR_WASH", ignoreCase = true)
 
@@ -117,13 +123,13 @@ data class CreateProductUiState(
         get() {
             val nameOk = name.trim().isNotEmpty()
             val descriptionOk = description.trim().isNotEmpty()
-            val priceOk = if (isRestaurant && saleType == SALE_TYPE_VARIANTS) {
+            val priceOk = if (allowsVariants && saleType == SALE_TYPE_VARIANTS) {
                 parsedVariantRows.isNotEmpty()
             } else {
                 val price = priceText.replace(",", ".").trim().toDoubleOrNull()
                 price != null && price >= 0.0
             }
-            val showsGroups = saleType == SALE_TYPE_COMBO || (saleType == SALE_TYPE_VARIANTS && withOptions)
+            val showsGroups = isRestaurant && (saleType == SALE_TYPE_COMBO || (saleType == SALE_TYPE_VARIANTS && withOptions))
             val comboOk = !showsGroups || comboGroupsAreValid(comboGroups)
             val categoryOk = ShopProductCategory.isValidForShopType(category, shopType)
             val imageOk = imageUrls.any { it.isNotBlank() }
@@ -221,9 +227,10 @@ class CreateProductViewModel @Inject constructor(
         }
         val multiple = variants.size > 1
         val unica = variants.isEmpty() || (variants.size == 1 && isUnicaName(variants.first().name))
+        val isRestaurantShop = shopType.equals("RESTAURANT", ignoreCase = true)
         val saleType = when {
             multiple -> SALE_TYPE_VARIANTS
-            loadedGroups.isNotEmpty() -> SALE_TYPE_COMBO
+            isRestaurantShop && loadedGroups.isNotEmpty() -> SALE_TYPE_COMBO
             unica -> SALE_TYPE_UNIQUE
             else -> SALE_TYPE_VARIANTS
         }
@@ -237,7 +244,7 @@ class CreateProductViewModel @Inject constructor(
                 if (saleType == SALE_TYPE_VARIANTS) product.price else variants.firstOrNull()?.price ?: product.price
             ),
             saleType = saleType,
-            withOptions = multiple && loadedGroups.isNotEmpty(),
+            withOptions = isRestaurantShop && multiple && loadedGroups.isNotEmpty(),
             comboGroups = loadedGroups,
             variantRows = if (saleType == SALE_TYPE_VARIANTS) {
                 variants.map { ProductVariantRow(it.name, formatPriceForField(it.price)) }
@@ -511,8 +518,8 @@ class CreateProductViewModel @Inject constructor(
         val variants: List<ProductVariantInput>
         val optionGroups: List<ProductOptionGroupInput>
         val price: Double
-        val showsGroups = s.saleType == SALE_TYPE_COMBO || (s.saleType == SALE_TYPE_VARIANTS && s.withOptions)
-        if (s.isRestaurant && showsGroups) {
+        val showsGroups = s.isRestaurant && (s.saleType == SALE_TYPE_COMBO || (s.saleType == SALE_TYPE_VARIANTS && s.withOptions))
+        if (showsGroups) {
             if (!comboGroupsAreValid(s.comboGroups)) {
                 _uiState.update { it.copy(errorMessage = "Revisa los grupos: nombre, cuántos se eligen, sus opciones y el extra.") }
                 return
@@ -547,7 +554,7 @@ class CreateProductViewModel @Inject constructor(
                 price = uniquePrice
                 variants = listOf(ProductVariantInput(DEFAULT_VARIANT_NAME, uniquePrice))
             }
-        } else if (s.isRestaurant) {
+        } else if (s.allowsVariants) {
             optionGroups = emptyList()
             if (s.saleType == SALE_TYPE_VARIANTS) {
                 val parsed = s.parsedVariantRows

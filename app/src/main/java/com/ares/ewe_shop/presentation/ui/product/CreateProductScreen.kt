@@ -205,8 +205,9 @@ fun CreateProductScreen(
                 )
             }
             item {
-                if (uiState.isRestaurant) {
+                if (uiState.isRestaurant || uiState.isShop) {
                     CreatePriceAndPresentationsSection(
+                        allowsCombo = uiState.isRestaurant,
                         saleType = uiState.saleType,
                         priceText = uiState.priceText,
                         variantRows = uiState.variantRows,
@@ -458,6 +459,7 @@ private fun SaleTypeChoice(
 
 @Composable
 private fun CreatePriceAndPresentationsSection(
+    allowsCombo: Boolean,
     saleType: String,
     priceText: String,
     variantRows: List<ProductVariantRow>,
@@ -484,7 +486,11 @@ private fun CreatePriceAndPresentationsSection(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         CreateFieldLabel(label = "Precio y presentaciones", required = true)
         Text(
-            text = "Precio único, varias presentaciones, o un combo con grupos para elegir.",
+            text = if (allowsCombo) {
+                "Precio único, varias presentaciones, o un combo con grupos para elegir."
+            } else {
+                "Precio único o varias presentaciones."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = DobbyShopColors.TextSecondary,
         )
@@ -503,11 +509,13 @@ private fun CreatePriceAndPresentationsSection(
                 selected = saleType == SALE_TYPE_VARIANTS,
                 onClick = { onSaleTypeChange(SALE_TYPE_VARIANTS) },
             )
-            SaleTypeChoice(
-                label = "Combo",
-                selected = saleType == SALE_TYPE_COMBO,
-                onClick = { onSaleTypeChange(SALE_TYPE_COMBO) },
-            )
+            if (allowsCombo) {
+                SaleTypeChoice(
+                    label = "Combo",
+                    selected = saleType == SALE_TYPE_COMBO,
+                    onClick = { onSaleTypeChange(SALE_TYPE_COMBO) },
+                )
+            }
         }
         if (saleType == SALE_TYPE_UNIQUE || saleType == SALE_TYPE_COMBO) {
             CreateFormField(
@@ -572,7 +580,7 @@ private fun CreatePriceAndPresentationsSection(
                         .padding(vertical = 4.dp, horizontal = 2.dp),
                 )
             }
-            if (saleType == SALE_TYPE_VARIANTS) {
+            if (allowsCombo && saleType == SALE_TYPE_VARIANTS) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -588,7 +596,7 @@ private fun CreatePriceAndPresentationsSection(
                 }
             }
         }
-        if (saleType == SALE_TYPE_COMBO || (saleType == SALE_TYPE_VARIANTS && withOptions)) {
+        if (allowsCombo && (saleType == SALE_TYPE_COMBO || (saleType == SALE_TYPE_VARIANTS && withOptions))) {
             ComboGroupsEditor(
                 groups = comboGroups,
                 onGroupNameChange = onComboGroupNameChange,
